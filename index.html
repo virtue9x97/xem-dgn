@@ -9,15 +9,20 @@ html,body{height:100%;margin:0}body{overflow:auto;display:flex;flex-direction:co
 .bar{display:flex;gap:6px;padding:6px;flex-wrap:wrap;align-items:center}
 button,select,.f,a.b{min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit;padding:0 12px;display:inline-flex;align-items:center}
 button[aria-pressed=true],a.b{background:var(--ac);color:var(--bg);border-color:var(--ac)}
-#wrap{flex:1 1 0;min-height:200px;position:relative;overflow:hidden}canvas{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;position:absolute;inset:0;width:100%;height:100%;background:#14222e;touch-action:none}
+#wrap{flex:1 1 0;min-height:160px;position:relative;overflow:hidden}canvas{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;position:absolute;inset:0;width:100%;height:100%;background:#14222e;touch-action:none}
 button,.f,a.b,select{transition:transform .1s}.bar .hit,.bar button:active{transform:scale(.92);background:#f2a63b;color:#14222e;border-color:#f2a63b}
+#map{position:absolute;inset:0;z-index:0}canvas{z-index:1}
 #info{padding:8px 10px;min-height:42px;white-space:pre-line}
+.bar{flex:none;flex-wrap:nowrap;gap:4px;padding:4px 6px}.bar>*{min-height:40px;min-width:0;padding:0 8px;font-size:14px;white-space:nowrap;justify-content:center}
+.bar>select,.bar>input{flex:1 1 0;width:0;font-size:16px}#modes>*{flex:1 1 auto;padding:0 2px}#go>*{flex:1}#go:empty{display:none}
+#zoom{position:absolute;right:8px;top:8px;z-index:2;display:flex;flex-direction:column;gap:6px}#zoom button{width:44px;justify-content:center;padding:0;font-size:20px;opacity:.9}#zoom .hit{background:#f2a63b;color:#14222e}
+#info{font-size:13px}
 </style></head><body>
 <div class="bar"><label class="f">Mở tệp<input id="file" type="file" hidden></label><button id="demo">Mẫu</button><button id="exp">Xuất DXF</button>
 <select id="cm" aria-label="Kinh tuyến trục"></select></div>
-<div class="bar"><button id="fit">Zoom tới bản vẽ</button><button id="zin" aria-label="Phóng to">＋</button><button id="zout" aria-label="Thu nhỏ">－</button>
-<select id="font" aria-label="Bảng mã chữ"><option value="tcvn">Chữ TCVN3</option><option value="raw">Chữ Unicode/gốc</option></select></div>
-<div id="wrap"><canvas id="c"></canvas></div>
+<div class="bar"><select id="font" aria-label="Bảng mã chữ"><option value="tcvn">Chữ TCVN3</option><option value="raw">Chữ Unicode/gốc</option></select>
+<select id="base" aria-label="Nền bản đồ"><option value="">Nền: tắt</option><option value="roadmap">Đường phố</option><option value="hybrid">Vệ tinh</option></select><button id="key">Khóa</button></div>
+<div id="wrap"><div id="map"></div><canvas id="c"></canvas><div id="zoom"><button id="zin" aria-label="Phóng to">＋</button><button id="zout" aria-label="Thu nhỏ">－</button><button id="fit" aria-label="Zoom tới bản vẽ">⛶</button></div></div>
 <div id="info" role="status">Bấm “Mở tệp” (DGN V7 hoặc DXF) hoặc “Mẫu” để thử.</div>
 <div class="bar" id="go"></div>
 <div class="bar" id="modes"><button data-m="pan" aria-pressed="true">Xem</button><button data-m="pt">Tọa độ</button><button data-m="me">Đo</button><button data-m="dr">Vẽ</button><button id="undo">Lùi</button><button id="end">Xong</button></div>
@@ -66,7 +71,7 @@ const S=p=>[(p[0]-v.x)*v.s+C.clientWidth/2,C.clientHeight/2-(p[1]-v.y)*v.s];
 const W=(x,y)=>[(x-C.clientWidth/2)/v.s+v.x,v.y-(y-C.clientHeight/2)/v.s];
 function draw(){const r=Math.min(devicePixelRatio||1,2),w=Math.round(C.clientWidth*r),h=Math.round(C.clientHeight*r);if(C.width!=w||C.height!=h){C.width=w;C.height=h}X.setTransform(r,0,0,r,0,0);X.clearRect(0,0,w,h);
 const path=(a,c)=>{X.strokeStyle=c;X.beginPath();a.forEach((p,i)=>X[i?'lineTo':'moveTo'](...S(p)));X.stroke()};
-for(const e of ents){if(e.t!=null){const k=(e.h||1)*v.s/72;if(k>.01){X.save();X.translate(...S(e.p[0]));X.rotate(-(e.r||0));X.scale(k*(e.w||1),k);X.fillStyle='#fff';X.font='100px system-ui';X.fillText(uni(e.t),0,0);X.restore()}}else path(e.p,e.u?'#f2c14e':'#9fd3ff')}
+const B=sync();for(const e of ents){if(e.t!=null){const k=(e.h||1)*v.s/72;if(k>.01){X.save();X.translate(...S(e.p[0]));X.rotate(-(e.r||0));X.scale(k*(e.w||1),k);X.fillStyle=B=='roadmap'?'#14222e':'#fff';X.font='100px system-ui';X.fillText(uni(e.t),0,0);X.restore()}}else path(e.p,e.u?(B=='roadmap'?'#b84a0e':'#f2c14e'):B=='roadmap'?'#8a1c5a':B?'#ffe45c':'#9fd3ff')}
 if(pts.length){path(pts,'#ff8a4c');X.fillStyle='#ff8a4c';for(const p of pts){X.beginPath();X.arc(...S(p),5,0,7);X.fill()}}}
 function fit(){const L=ents.map(e=>{const x=e.p.map(p=>p[0]),y=e.p.map(p=>p[1]);return[Math.min(...x),Math.min(...y),Math.max(...x),Math.max(...y)]}).filter(q=>q.every(isFinite));if(!L.length)return draw();
 const mid=(q,i)=>(q[i]+q[i+2])/2,med=i=>L.map(q=>mid(q,i)).sort((m,n)=>m-n)[L.length>>1],mx=med(0),my=med(1),far=q=>Math.max(Math.abs(mid(q,0)-mx),Math.abs(mid(q,1)-my));
@@ -110,6 +115,20 @@ function zip(n,text){const E=new TextEncoder(),N=E.encode(n),D=E.encode(text);le
 const le=(v,k)=>Array.from({length:k},(_,i)=>v>>>8*i&255),m=[...le(20,2),...le(0,8),...le(c,4),...le(D.length,4),...le(D.length,4),...le(N.length,2),0,0];
 const h=[80,75,3,4,...m],cd=[80,75,1,2,20,0,...m,...le(0,14),...N],end=[80,75,5,6,0,0,0,0,1,0,1,0,...le(cd.length,4),...le(h.length+N.length+D.length,4),0,0];
 return new Blob([new Uint8Array(h),N,D,new Uint8Array(cd),new Uint8Array(end)])}
+let gm=null,ask=false;
+const store=(k,x)=>{try{if(x!==undefined)localStorage.setItem(k,x);return localStorage.getItem(k)||''}catch(e){return''}};
+let KEY=store('gmkey');
+function sync(){const t=$('base').value,ok=t&&gm&&ents.length;$('map').style.visibility=ok?'visible':'hidden';C.style.background=ok?'transparent':'';if(!ok)return'';
+if(v.y<8e5||v.y>27e5||v.x<1e5||v.x>9e5){$('map').style.visibility='hidden';C.style.background='';say('Bản vẽ không nằm trong tọa độ VN-2000 nên không đặt được nền.');return''}
+const[la,lo]=wgs(v.x,v.y),m=156543.03392*Math.cos(la*Math.PI/180);v.s=Math.min(v.s,2**21/m);
+gm.setMapTypeId(t);gm.moveCamera({center:{lat:la,lng:lo},zoom:Math.log2(m*v.s)});return t}
+window.gmReady=()=>{gm=new google.maps.Map($('map'),{center:{lat:19,lng:105},zoom:8,disableDefaultUI:true,gestureHandling:'none',keyboardShortcuts:false,isFractionalZoomEnabled:true,tilt:0});draw()};
+window.gm_authFailure=()=>say('Google từ chối khóa. Kiểm tra lại khóa, giới hạn tên miền và Maps JavaScript API.');
+function loadMap(){if(gm)return draw();if(!KEY)return askKey();if($('gms'))return;const k=document.createElement('script');k.id='gms';k.src='https://maps.googleapis.com/maps/api/js?loading=async&callback=gmReady&key='+encodeURIComponent(KEY);
+k.onerror=()=>{k.remove();say('Không tải được Google Maps. Kiểm tra mạng (nền bản đồ chỉ chạy trên trang web của bạn).')};document.head.append(k)}
+function askKey(){const i=document.createElement('input'),b=document.createElement('button');i.className='f';i.placeholder='Dán khóa API';i.value=KEY;i.setAttribute('aria-label','Khóa Google Maps API');b.textContent='Lưu khóa';
+b.onclick=()=>{KEY=i.value.trim();store('gmkey',KEY);$('go').replaceChildren();if($('gms'))return location.reload();if(!$('base').value)$('base').value='hybrid';loadMap()};$('go').replaceChildren(i,b);say('Dán khóa Google Maps API rồi bấm “Lưu khóa”. Khóa chỉ lưu trên máy này.')}
+$('key').onclick=askKey;$('base').onchange=()=>{if($('base').value)loadMap();draw()};$('cm').addEventListener('change',draw);
 $('fit').onclick=()=>ents.length?fit():say('Hãy mở tệp trước.');
 const zoom=k=>{v.s*=k;draw()};$('zin').onclick=()=>zoom(1.5);$('zout').onclick=()=>zoom(1/1.5);$('font').onchange=draw;
 new ResizeObserver(draw).observe($('wrap'));
