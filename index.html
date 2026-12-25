@@ -1,0 +1,108 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Xem DGN VN-2000 (bản thử)</title>
+<meta name="claude:search" content="Bản thử xem tệp DGN V7 và DXF trên điện thoại: đo, vẽ, lấy tọa độ VN-2000, mở chỉ đường Google Maps và xuất DXF.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{--bg:#fff;--fg:#14222e;--ac:#0b5fa5;--line:#d5dde2;color-scheme:light dark;box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#17222c;--fg:#eef3f6;--ac:#6cb6f0;--line:#3a4a57}}
+:root[data-theme=dark]{--bg:#17222c;--fg:#eef3f6;--ac:#6cb6f0;--line:#3a4a57}
+html,body{height:100%;margin:0}body{overflow:auto;display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif}
+.bar{display:flex;gap:6px;padding:6px;flex-wrap:wrap;align-items:center}
+button,select,.f,a.b{min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit;padding:0 12px;display:inline-flex;align-items:center}
+button[aria-pressed=true],a.b{background:var(--ac);color:var(--bg);border-color:var(--ac)}
+#wrap{flex:1 1 0;min-height:200px;position:relative;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%;background:#14222e;touch-action:none}
+button,.f,a.b,select{transition:transform .1s}.bar .hit,.bar button:active{transform:scale(.92);background:#f2a63b;color:#14222e;border-color:#f2a63b}
+#info{padding:8px 10px;min-height:42px;white-space:pre-line}
+</style></head><body>
+<div class="bar"><label class="f">Mở tệp<input id="file" type="file" hidden></label><button id="demo">Mẫu</button><button id="exp">Xuất DXF</button>
+<select id="cm" aria-label="Kinh tuyến trục"></select></div>
+<div class="bar"><button id="fit">Zoom tới bản vẽ</button><button id="zin" aria-label="Phóng to">＋</button><button id="zout" aria-label="Thu nhỏ">－</button>
+<select id="font" aria-label="Bảng mã chữ"><option value="tcvn">Chữ TCVN3</option><option value="raw">Chữ Unicode/gốc</option></select></div>
+<div id="wrap"><canvas id="c"></canvas></div>
+<div id="info" role="status">Bấm “Mở tệp” (DGN V7 hoặc DXF) hoặc “Mẫu” để thử.</div>
+<div class="bar" id="go"></div>
+<div class="bar" id="modes"><button data-m="pan" aria-pressed="true">Xem</button><button data-m="pt">Tọa độ</button><button data-m="me">Đo</button><button data-m="dr">Vẽ</button><button id="undo">Lùi</button><button id="end">Xong</button></div>
+<script>
+onerror=(m,u,l)=>{document.getElementById('info').textContent='Lỗi: '+m+' (dòng '+l+')'};
+const $=i=>document.getElementById(i),C=$('c'),X=C.getContext('2d');
+let ents=[],pts=[],mode='pan',v={x:0,y:0,s:1},name='ban-ve';
+[[103,'103°00′'],[104.5,'104°30′ Cà Mau'],[104.75,'104°45′ Nghệ An, An Giang…'],[105,'105°00′ Hà Nội, Thanh Hóa…'],[105.5,'105°30′ Hà Tĩnh…'],[105.75,'105°45′ Cao Bằng…'],[106,'106°00′'],[106.25,'106°15′'],[106.5,'106°30′'],[107,'107°00′ Bắc Ninh…'],[107.25,'107°15′ Lạng Sơn…'],[107.5,'107°30′'],[107.75,'107°45′ Lâm Đồng…'],[108,'108°00′ Quảng Ngãi…'],[108.25,'108°15′'],[108.5,'108°30′ Đắk Lắk…'],['x','Nhập số khác…']].forEach(a=>$('cm').add(new Option(a[1],a[0])));
+$('cm').value=104.75;
+$('cm').onchange=e=>{if(e.target.value=='x'){say('Gõ kinh tuyến trục (độ thập phân) rồi bấm Xong.');const i=document.createElement('input');i.className='f';i.inputMode='decimal';i.setAttribute('aria-label','Kinh tuyến trục');$('go').replaceChildren(i)}};
+const TC='ĂÂÊÔƠƯĐăâêôơưđ',TD='àảãáạ ằẳẵắ       ặầẩẫấậè ẻẽéẹềểễếệìỉ   ĩíịò ỏõóọồổỗốộờởỡớợù ủũúụừửữứựỳỷỹýỵ';
+const tc={};[...TC].forEach((c,i)=>tc[0xA1+i]=c);[...TD].forEach((c,i)=>{if(c!=' ')tc[0xB5+i]=c});
+const uni=t=>$('font').value=='tcvn'?[...t].map(c=>tc[c.charCodeAt(0)]||c).join(''):t;
+const say=t=>$('info').textContent=t;
+function meridian(){const s=$('cm');if(s.value!='x')return+s.value;const i=$('go').querySelector('input'),n=i&&parseFloat(i.value.replace(',','.'));if(n>100&&n<112){s.add(new Option(n+'°',n),0);s.value=n;return n}return 104.75}
+function wgs(E,N){const a=6378137,f=1/298.257223563,e=f*(2-f),k=.9999,R=Math.PI/180;
+const mu=N/k/(a*(1-e/4-3*e*e/64-5*e**3/256)),q=(1-Math.sqrt(1-e))/(1+Math.sqrt(1-e));
+const p=mu+(3*q/2-27*q**3/32)*Math.sin(2*mu)+(21*q*q/16-55*q**4/32)*Math.sin(4*mu)+151*q**3/96*Math.sin(6*mu);
+const ep=e/(1-e),c=ep*Math.cos(p)**2,t=Math.tan(p)**2,w=1-e*Math.sin(p)**2,n=a/Math.sqrt(w),r=a*(1-e)/w**1.5,d=(E-500000)/(n*k);
+const la=p-n*Math.tan(p)/r*(d*d/2-(5+3*t+10*c-4*c*c-9*ep)*d**4/24+(61+90*t+298*c+45*t*t-252*ep-3*c*c)*d**6/720);
+const lo=meridian()*R+(d-(1+2*t+c)*d**3/6+(5-2*c+28*t-3*c*c+8*ep+24*t*t)*d**5/120)/Math.cos(p);
+const nn=a/Math.sqrt(1-e*Math.sin(la)**2),x=nn*Math.cos(la)*Math.cos(lo),y=nn*Math.cos(la)*Math.sin(lo),z=nn*(1-e)*Math.sin(la);
+const S=R/3600,rx=-.00928836*S,ry=.01975479*S,rz=-.00427372*S,m=1+.252906278e-6;
+const x2=-191.90441429+m*(x-rz*y+ry*z),y2=-39.30318279+m*(rz*x+y-rx*z),z2=-111.45032835+m*(-ry*x+rx*y+z);
+const h=Math.hypot(x2,y2);let l=Math.atan2(z2,h*(1-e));for(let i=0;i<5;i++){const u=a/Math.sqrt(1-e*Math.sin(l)**2);l=Math.atan2(z2+e*u*Math.sin(l),h)}
+return[l/R,Math.atan2(y2,x2)/R]}
+function dgn(buf){const d=new DataView(buf),out=[];let def=false,o=0,sc=1,ox=0,oy=0,z=false;
+const i32=p=>(d.getUint16(p,true)<<16)|d.getUint16(p+2,true);
+const vax=p=>{const w=[0,2,4,6].map(k=>d.getUint16(p+k,true)),x=(w[0]>>7)&255;return x?(w[0]&32768?-1:1)*((128+(w[0]&127))/256+w[1]/2**24+w[2]/2**40+w[3]/2**56)*2**(x-128):0};
+const P=(x,y)=>[x*sc-ox,y*sc-oy],quat=p=>2*Math.atan2(i32(p+12),i32(p));
+while(o+4<=d.byteLength&&d.getUint16(o,true)!=65535){const ty=d.getUint8(o+1)&127,del=d.getUint8(o+1)&128,len=(d.getUint16(o+2,true)+2)*2;if(o+len>d.byteLength)break;const s=o+36,cx=d.getUint8(o)&128;
+if(ty==34)def=true;else if(!cx)def=false;
+if(ty==9&&o==0){const k=i32(o+1112)*i32(o+1116);if(k)sc=1/k;z=!!(d.getUint8(o+1214)&64);ox=vax(o+1240)*sc;oy=vax(o+1248)*sc}
+else if(!del&&!def){const n=z?12:8,pt=p=>P(i32(p),i32(p+4));
+if(ty==3)out.push({p:[pt(s),pt(s+n)]});
+if(ty==4||ty==6||ty==11){const c=d.getUint16(s,true),a=[];for(let j=0;j<c;j++)a.push(pt(s+2+j*n));out.push({p:a})}
+if(ty==17){const q=o+(z?62:50),m=o+(z?74:58),c=d.getUint8(m);out.push({p:[pt(q)],t:new TextDecoder('latin1').decode(new Uint8Array(buf,m+2,c)),h:i32(o+42)*6/1000*sc,w:i32(o+38)/i32(o+42)||1,r:z?quat(o+46):i32(o+46)/360000*Math.PI/180})}
+if(ty==15||ty==16){const arc=ty==16,b=arc?s+8:s,A=vax(b)*sc,B=vax(b+8)*sc,rot=z?quat(b+16):i32(b+16)/360000*Math.PI/180,q=b+(z?32:20),c=P(vax(q),vax(q+8));
+let st=0,sw=360;if(arc){st=i32(s)/360000;const r=i32(s+4);sw=(r<0?-(r&2147483647):r)/360000||360}
+const a=[];for(let j=0;j<=48;j++){const g=(st+sw*j/48)*Math.PI/180,u=A*Math.cos(g),w=B*Math.sin(g);a.push([c[0]+u*Math.cos(rot)-w*Math.sin(rot),c[1]+u*Math.sin(rot)+w*Math.cos(rot)])}out.push({p:a})}}
+o+=len}return out}
+function dxf(text){const l=text.split(/\r?\n/),out=[];let e=null,on=false,poly=null;
+const flush=()=>{if(!e)return;const x=e.x;if(e.k=='LINE'&&x.length)out.push({p:[x[0],[e.x2,e.y2]]});if(e.k=='LWPOLYLINE'){if(e.f&1)x.push(x[0]);out.push({p:x})}if(e.k=='TEXT'&&x.length)out.push({p:[x[0]],t:e.t,h:e.h,r:(e.a||0)*Math.PI/180,w:e.wf||1});if(e.k=='POLYLINE')poly={p:[]};if(e.k=='VERTEX'&&poly&&x.length)poly.p.push(x[0]);if(e.k=='SEQEND'&&poly){out.push(poly);poly=null}};
+for(let i=0;i+1<l.length;i+=2){const c=+l[i],s=l[i+1].trim();if(c==2&&s=='ENTITIES'){on=true;continue}if(!on)continue;if(c==0){flush();if(s=='ENDSEC')break;e={k:s,x:[]};continue}if(!e)continue;if(c==10)e.x.push([+s,0]);if(c==20&&e.x.length)e.x.at(-1)[1]=+s;if(c==11)e.x2=+s;if(c==21)e.y2=+s;if(c==1)e.t=s.replace(/\\U\+([0-9A-F]{4})/gi,(m,h)=>String.fromCharCode(parseInt(h,16)));if(c==40)e.h=+s;if(c==50)e.a=+s;if(c==41)e.wf=+s;if(c==70)e.f=+s}return out}
+const S=p=>[(p[0]-v.x)*v.s+C.clientWidth/2,C.clientHeight/2-(p[1]-v.y)*v.s];
+const W=(x,y)=>[(x-C.clientWidth/2)/v.s+v.x,v.y-(y-C.clientHeight/2)/v.s];
+function draw(){const r=devicePixelRatio||1;C.width=C.clientWidth*r;C.height=C.clientHeight*r;X.scale(r,r);
+const path=(a,c)=>{X.strokeStyle=c;X.beginPath();a.forEach((p,i)=>X[i?'lineTo':'moveTo'](...S(p)));X.stroke()};
+for(const e of ents){if(e.t!=null){const k=(e.h||1)*v.s/72;if(k>.01){X.save();X.translate(...S(e.p[0]));X.rotate(-(e.r||0));X.scale(k*(e.w||1),k);X.fillStyle='#fff';X.font='100px system-ui';X.fillText(uni(e.t),0,0);X.restore()}}else path(e.p,e.u?'#f2c14e':'#9fd3ff')}
+if(pts.length){path(pts,'#ff8a4c');X.fillStyle='#ff8a4c';for(const p of pts){X.beginPath();X.arc(...S(p),5,0,7);X.fill()}}}
+function fit(){const L=ents.map(e=>{const x=e.p.map(p=>p[0]),y=e.p.map(p=>p[1]);return[Math.min(...x),Math.min(...y),Math.max(...x),Math.max(...y)]}).filter(q=>q.every(isFinite));if(!L.length)return draw();
+const mid=(q,i)=>(q[i]+q[i+2])/2,med=i=>L.map(q=>mid(q,i)).sort((m,n)=>m-n)[L.length>>1],mx=med(0),my=med(1),far=q=>Math.max(Math.abs(mid(q,0)-mx),Math.abs(mid(q,1)-my));
+const lim=Math.max(L.map(far).sort((m,n)=>m-n)[Math.floor(L.length*.75)]*8,500);
+const box=A=>A.reduce((u,q)=>[Math.min(u[0],q[0]),Math.min(u[1],q[1]),Math.max(u[2],q[2]),Math.max(u[3],q[3])],[1/0,1/0,-1/0,-1/0]),span=q=>Math.max(q[2]-q[0],q[3]-q[1]);
+const all=box(L),core=box(L.filter(q=>far(q)<=lim)),[a,b,c,d]=span(all)>20*span(core)?core:all;
+v={x:(a+c)/2,y:(b+d)/2,s:.9*Math.min(C.clientWidth/(c-a||1),C.clientHeight/(d-b||1))||1};draw()}
+function load(a,n){ents=a;name=n;pts=[];$('go').replaceChildren();if(!a.length)return say('Không đọc được đối tượng nào trong tệp này.'),draw();fit();say(a.length+' đối tượng. Chọn chức năng bên dưới.')}
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value='';try{const b=await f.arrayBuffer(),n=f.name.replace(/\.\w+$/,'');
+if(/\.dxf$/i.test(f.name)){let t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(b)}catch(u){t=new TextDecoder('latin1').decode(b)}$('font').value='raw';return load(dxf(t),n)}
+if(new Uint8Array(b)[0]==0xD0)return ents=[],pts=[],draw(),X.fillStyle='#fff',X.font='16px system-ui',X.fillText('Tệp DGN V8: chưa đọc được',16,32),say('Đây là DGN V8, bản thử chưa đọc được. Hãy lưu sang DGN V7 hoặc DXF rồi mở lại.');$('font').value='tcvn';load(dgn(b),n)}catch(x){say('Tệp bị lỗi hoặc không đúng định dạng DGN V7 / DXF.')}};
+$('demo').onclick=()=>{const E=468300,N=2137400,L=a=>({p:a.map(p=>[E+p[0],N+p[1]])});$('font').value='raw';load([L([[0,0],[40,5],[38,35],[-2,30],[0,0]]),L([[40,5],[75,8],[73,38],[38,35]]),{p:[[E+12,N+18]],t:'Thửa 12',h:3}],'mau')};
+function tap(x,y){if(mode=='pan'||!ents.length)return;let p=W(x,y),best=18;for(const q of[...ents.flatMap(e=>e.p),...pts]){const s=S(q),d=Math.hypot(s[0]-x,s[1]-y);if(d<best){best=d;p=q}}
+if(mode=='pt'){pts=[p];const[la,lo]=wgs(p[0],p[1]),g=la.toFixed(7)+','+lo.toFixed(7);say(`X (Bắc): ${p[1].toFixed(3)}   Y (Đông): ${p[0].toFixed(3)}\nWGS-84: ${g}`);const a=document.createElement('a');a.className='b';a.target='_blank';a.rel='noopener';a.href='https://www.google.com/maps/dir/?api=1&destination='+g;a.textContent='Chỉ đường Google Maps';if($('cm').value!='x')$('go').replaceChildren(a)}
+else{pts.push(p);let len=0,ar=0;pts.forEach((q,i)=>{const n=pts[(i+1)%pts.length];if(i<pts.length-1)len+=Math.hypot(n[0]-q[0],n[1]-q[1]);ar+=(q[0]-pts[0][0])*(n[1]-pts[0][1])-(n[0]-pts[0][0])*(q[1]-pts[0][1])});say(mode=='me'?`Chiều dài: ${len.toFixed(2)} m`+(pts.length>2?`\nDiện tích (khép kín): ${Math.abs(ar/2).toFixed(2)} m²`:''):`Đang vẽ: ${pts.length} điểm. Bấm “Xong” để lưu nét.`)}draw()}
+const F=new Map();let moved=0;
+C.onpointerdown=e=>{C.setPointerCapture(e.pointerId);if(!F.size)moved=0;F.set(e.pointerId,[e.offsetX,e.offsetY])};
+C.onpointermove=e=>{const o=F.get(e.pointerId);if(!o)return;const n=[e.offsetX,e.offsetY],other=[...F].find(a=>a[0]!=e.pointerId);
+if(other){const q=other[1],k=Math.hypot(n[0]-q[0],n[1]-q[1])/(Math.hypot(o[0]-q[0],o[1]-q[1])||1),m=[(n[0]+q[0])/2,(n[1]+q[1])/2],w=W(...m);v.s*=k||1;const w2=W(...m);v.x+=w[0]-w2[0];v.y+=w[1]-w2[1];moved=99}
+else{v.x-=(n[0]-o[0])/v.s;v.y+=(n[1]-o[1])/v.s;moved+=Math.abs(n[0]-o[0])+Math.abs(n[1]-o[1])}F.set(e.pointerId,n);draw()};
+C.onpointerup=e=>{F.delete(e.pointerId);if(moved<8)tap(e.offsetX,e.offsetY)};C.onpointercancel=e=>F.delete(e.pointerId);
+C.onwheel=e=>{e.preventDefault();v.s*=e.deltaY<0?1.2:1/1.2;draw()};
+$('modes').onclick=e=>{const m=e.target.dataset.m;if(!m)return;mode=m;pts=[];for(const b of $('modes').querySelectorAll('[data-m]'))b.setAttribute('aria-pressed',b.dataset.m==m);if($('cm').value!='x')$('go').replaceChildren();say({pan:'Kéo để di chuyển, chụm hai ngón để thu phóng.',pt:'Chạm vào một điểm để lấy tọa độ.',me:'Chạm lần lượt các điểm cần đo.',dr:'Chạm để vẽ đường.'}[m]);draw()};
+$('undo').onclick=()=>{pts.length?pts.pop():ents.at(-1)?.u&&ents.pop();draw()};
+$('end').onclick=()=>{if($('cm').value=='x'){meridian();$('go').replaceChildren()}if(mode=='dr'&&pts.length>1)ents.push({p:pts,u:1});pts=[];draw()};
+$('exp').onclick=async()=>{if(!ents.length)return say('Chưa có bản vẽ để xuất.');let s='0\nSECTION\n2\nENTITIES\n';const g=(...a)=>s+=a.join('\n')+'\n';
+for(const e of ents){if(e.t!=null)g(0,'TEXT',8,0,10,e.p[0][0],20,e.p[0][1],40,e.h||1,1,uni(e.t),50,(e.r||0)*180/Math.PI,41,e.w||1);else for(let i=1;i<e.p.length;i++)g(0,'LINE',8,e.u?'VE':0,10,e.p[i-1][0],20,e.p[i-1][1],11,e.p[i][0],21,e.p[i][1])}
+g(0,'ENDSEC',0,'EOF');s=s.replace(/[^\x00-\x7f]/g,c=>'\\U+'+c.charCodeAt(0).toString(16).toUpperCase().padStart(4,'0'));
+if(!window.claude){const k=document.createElement('a');k.href=URL.createObjectURL(new Blob([s],{type:'application/octet-stream'}));k.download=name+'.dxf';document.body.append(k);k.click();k.remove();return say('Đã xuất tệp DXF.')}
+try{const d=window.claude&&await claude.use('downloads');if(!d)return say('Chế độ xem này không lưu được tệp. Hãy mở trang bằng ứng dụng Claude hoặc trình duyệt đã đăng nhập.');await d.save({filename:name+'.zip',data:zip(name.replace(/[^\w-]/g,'_')+'.dxf',s)});say('Đã xuất tệp ZIP, bên trong là tệp DXF.')}catch(x){say('Chưa lưu được tệp ('+(x.code||x.message)+').')}};
+function zip(n,text){const E=new TextEncoder(),N=E.encode(n),D=E.encode(text);let c=-1;for(const x of D){c^=x;for(let i=0;i<8;i++)c=c>>>1^(c&1?0xedb88320:0)}c=~c>>>0;
+const le=(v,k)=>Array.from({length:k},(_,i)=>v>>>8*i&255),m=[...le(20,2),...le(0,8),...le(c,4),...le(D.length,4),...le(D.length,4),...le(N.length,2),0,0];
+const h=[80,75,3,4,...m],cd=[80,75,1,2,20,0,...m,...le(0,14),...N],end=[80,75,5,6,0,0,0,0,1,0,1,0,...le(cd.length,4),...le(h.length+N.length+D.length,4),0,0];
+return new Blob([new Uint8Array(h),N,D,new Uint8Array(cd),new Uint8Array(end)])}
+$('fit').onclick=()=>ents.length?fit():say('Hãy mở tệp trước.');
+const zoom=k=>{v.s*=k;draw()};$('zin').onclick=()=>zoom(1.5);$('zout').onclick=()=>zoom(1/1.5);$('font').onchange=draw;
+new ResizeObserver(draw).observe($('wrap'));
+document.addEventListener('pointerdown',e=>{const b=e.target.closest('button,.f,a.b,select');if(b){b.classList.add('hit');setTimeout(()=>b.classList.remove('hit'),220)}});draw();
+</script></body></html>
