@@ -16,14 +16,17 @@ button,.f,a.b,select{transition:transform .1s}.bar .hit,.bar button:active{trans
 .bar{flex:none;flex-wrap:nowrap;gap:4px;padding:4px 6px}.bar>*{min-height:40px;min-width:0;padding:0 8px;font-size:14px;white-space:nowrap;justify-content:center}
 .bar>select,.bar>input{flex:1 1 0;width:0;font-size:16px}#modes>*{flex:1 1 auto;padding:0 2px}#go>*{flex:1}#go:empty{display:none}
 #zoom{position:absolute;right:8px;top:8px;z-index:2;display:flex;flex-direction:column;gap:6px}#zoom button{width:44px;justify-content:center;padding:0;font-size:20px;opacity:.9}#zoom .hit{background:#f2a63b;color:#14222e}
+#panel{position:absolute;left:6px;right:6px;top:6px;max-height:70%;z-index:3;display:flex;flex-direction:column;gap:4px;padding:6px;background:var(--bg);border:1px solid var(--line);border-radius:10px}
+#panel[hidden]{display:none}#panel>div:first-child{display:flex;gap:4px}#q{flex:1;min-width:0;min-height:40px;font-size:16px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:0 8px}
+#res{overflow-y:auto;min-height:0;-webkit-overflow-scrolling:touch}#res button{display:block;width:100%;min-height:44px;text-align:left;margin-bottom:3px}
 #info{font-size:13px}
 </style></head><body>
 <div class="bar"><label class="f">Mở tệp<input id="file" type="file" hidden></label><button id="demo">Mẫu</button><button id="exp">Xuất DXF</button>
 <select id="cm" aria-label="Kinh tuyến trục"></select></div>
 <div class="bar"><select id="font" aria-label="Bảng mã chữ"><option value="tcvn">Chữ TCVN3</option><option value="raw">Chữ Unicode/gốc</option></select>
-<select id="base" aria-label="Nền bản đồ"><option value="">Nền: tắt</option><option value="roadmap">Đường phố</option><option value="hybrid">Vệ tinh</option></select><button id="key">Khóa</button></div>
-<div id="wrap"><div id="map"></div><canvas id="c"></canvas><div id="zoom"><button id="zin" aria-label="Phóng to">＋</button><button id="zout" aria-label="Thu nhỏ">－</button><button id="fit" aria-label="Zoom tới bản vẽ">⛶</button></div></div>
-<div id="info" role="status">Bấm “Mở tệp” (DGN V7 hoặc DXF) hoặc “Mẫu” để thử.</div>
+<select id="base" aria-label="Nền bản đồ"><option value="">Nền: tắt</option><option value="roadmap">Đường phố</option><option value="hybrid">Vệ tinh</option></select><button id="key">Khóa</button><button id="find">Tìm</button></div>
+<div id="wrap"><div id="map"></div><canvas id="c"></canvas><div id="panel" hidden><div><input id="q" type="search" placeholder="Nhập chữ cần tìm" aria-label="Tìm chữ"><button id="qx" aria-label="Đóng">✕</button></div><small id="qn"></small><div id="res"></div></div><div id="zoom"><button id="zin" aria-label="Phóng to">＋</button><button id="zout" aria-label="Thu nhỏ">－</button><button id="fit" aria-label="Zoom tới bản vẽ">⛶</button></div></div>
+<div id="info" role="status">Bấm “Mở tệp” (DGN, DWG, DXF) hoặc “Mẫu” để thử.</div>
 <div class="bar" id="go"></div>
 <div class="bar" id="modes"><button data-m="pan" aria-pressed="true">Xem</button><button data-m="pt">Tọa độ</button><button data-m="me">Đo</button><button data-m="dr">Vẽ</button><button id="undo">Lùi</button><button id="end">Xong</button></div>
 <script>
@@ -49,6 +52,69 @@ const S=R/3600,rx=-.00928836*S,ry=.01975479*S,rz=-.00427372*S,m=1+.252906278e-6;
 const x2=-191.90441429+m*(x-rz*y+ry*z),y2=-39.30318279+m*(rz*x+y-rx*z),z2=-111.45032835+m*(-ry*x+rx*y+z);
 const h=Math.hypot(x2,y2);let l=Math.atan2(z2,h*(1-e));for(let i=0;i<5;i++){const u=a/Math.sqrt(1-e*Math.sin(l)**2);l=Math.atan2(z2+e*u*Math.sin(l),h)}
 return[l/R,Math.atan2(y2,x2)/R]}
+function cfb(buf){const d=new DataView(buf),u=p=>d.getUint32(p,true),ss=1<<d.getUint16(30,true),sec=n=>(n+1)*ss;
+const dif=[];for(let i=0;i<109;i++)dif.push(u(76+i*4));for(let n=u(68);n<0xfffffffa;){for(let i=0;i<ss/4-1;i++)dif.push(u(sec(n)+i*4));n=u(sec(n)+ss-4)}
+const fat=[];for(const s of dif)if(s<0xfffffffa)for(let i=0;i<ss/4;i++)fat.push(u(sec(s)+i*4));
+const chain=(n,T)=>{const a=[];while(n<0xfffffffa&&a.length<=T.length){a.push(n);n=T[n]}return a};
+const join=(L,z,at,size)=>{const o=new Uint8Array(L.length*z);L.forEach((n,i)=>o.set(at(n),i*z));return o.subarray(0,size)};
+const big=(n,size)=>{const L=chain(n,fat);return join(L,ss,s=>new Uint8Array(buf,sec(s),Math.min(ss,buf.byteLength-sec(s))),size??L.length*ss)};
+const dir=big(u(48)),dv=new DataView(dir.buffer),E=[];
+for(let p=0;p+128<=dir.length;p+=128){const n=Math.max(0,dv.getUint16(p+64,true)/2-1);E.push({name:String.fromCharCode(...Array.from({length:n},(_,i)=>dv.getUint16(p+i*2,true))),type:dir[p+66],l:dv.getUint32(p+68,true),r:dv.getUint32(p+72,true),c:dv.getUint32(p+76,true),start:dv.getUint32(p+116,true),size:dv.getUint32(p+120,true)})}
+const mf=big(u(60)),mfv=new DataView(mf.buffer,0,mf.length),mfat=[];for(let i=0;i+4<=mf.length;i+=4)mfat.push(mfv.getUint32(i,true));
+const mini=big(E[0].start),files=new Map(),seen=new Set();
+const walk=(i,path)=>{if(i>=E.length||seen.has(i))return;seen.add(i);const e=E[i];walk(e.l,path);walk(e.r,path);
+if(e.type==1)walk(e.c,path+e.name+'/');else if(e.type==2)files.set(path+e.name,()=>e.size<u(56)?join(chain(e.start,mfat),64,s=>mini.subarray(s*64,s*64+64),e.size):big(e.start,e.size))};
+walk(E[0].c,'');return files}
+// giải nén zlib, dữ liệu thiếu thì giữ phần đã đọc được
+async function unz(a){let pos=2,bit=0,n=0,o=new Uint8Array(65536);
+const bits=k=>{let v=0;for(let i=0;i<k;i++){if(pos>=a.length)throw 0;v|=((a[pos]>>bit)&1)<<i;if(++bit>7){bit=0;pos++}}return v};
+const put=v=>{if(n>=o.length){if(n>6e7)throw 0;const t=new Uint8Array(o.length*2);t.set(o);o=t}o[n++]=v};
+const tree=L=>{const c=new Array(16).fill(0),s=[];for(const l of L)c[l]++;c[0]=0;const off=[0,0];for(let i=1;i<15;i++)off[i+1]=off[i]+c[i];L.forEach((l,i)=>{if(l)s[off[l]++]=i});return[c,s]};
+const sym=([c,s])=>{let code=0,first=0,x=0;for(let l=1;l<16;l++){code|=bits(1);if(code-first<c[l])return s[x+code-first];x+=c[l];first=(first+c[l])<<1;code<<=1}throw 0};
+const LB=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258],LE=[0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0],DB=[1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577];
+try{for(let last=0;!last;){last=bits(1);const type=bits(2);
+if(type==0){if(bit){bit=0;pos++}const len=bits(16);bits(16);for(let i=0;i<len;i++)put(bits(8));continue}
+if(type==3)throw 0;let lit,dist;
+if(type==1){lit=tree(Array.from({length:288},(_,i)=>i<144?8:i<256?9:i<280?7:8));dist=tree(new Array(30).fill(5))}
+else{const hl=bits(5)+257,hd=bits(5)+1,hc=bits(4)+4,cl=new Array(19).fill(0);[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15].slice(0,hc).forEach(i=>cl[i]=bits(3));const t=tree(cl),L=[];
+while(L.length<hl+hd){const s=sym(t);if(s<16)L.push(s);else{const v=s==16?L[L.length-1]:0;for(let r=s==16?3+bits(2):s==17?3+bits(3):11+bits(7);r--;)L.push(v)}}
+lit=tree(L.slice(0,hl));dist=tree(L.slice(hl))}
+for(;;){const s=sym(lit);if(s==256)break;if(s<256){put(s);continue}const len=LB[s-257]+bits(LE[s-257]),d=sym(dist),back=DB[d]+bits(d<4?0:(d>>1)-1);for(let i=0;i<len;i++)put(o[n-back])}}}catch(e){unz.bad++}
+return o.slice(0,n)}
+unz.bad=0;
+async function dgn8(buf){const F=cfb(buf),models=new Map();
+for(const k of F.keys()){const m=k.match(/^Dgn-Md\/(#\w+)\/Dgn\^G\/\$(\d+)$/);if(m)(models.get(m[1])||models.set(m[1],[]).get(m[1])).push([+m[2],k])}
+let best=[],skipped=0,np=0;unz.bad=0;
+for(const[name,pages]of models){const out=[];let k=1e-4,ox=0,oy=0;
+const mh=F.get('Dgn-Md/'+name+'/Dgn~Mh');if(mh){const b=await unz(mh()),d=new DataView(b.buffer);
+for(let o=0;o+16<b.length;o+=4){if(d.getUint32(o,true)||d.getUint16(o+4,true)!=66||o+4+d.getUint32(o+8,true)*2!=b.length)continue;
+const s=o+4,f=q=>d.getFloat64(s+q,true),unit=f(88)/f(80);k=(unit>0&&isFinite(unit)?unit:1)/f(224);ox=f(112);oy=f(120);break}}
+let def=false;
+for(const[,path]of pages.sort((a,b)=>a[0]-b[0])){const raw=F.get(path)();np++;if(raw.length<=18)continue;const b=await unz(raw.subarray(16)),d=new DataView(b.buffer);
+for(let o=0;o+16<=b.length;){const s=o+4,word=d.getUint32(s,true),len=d.getUint32(s+4,true)*2;if(len<12||s+len>b.length)break;o=s+len;
+const t=word&65535;if(t==34)def=true;else if(!(word&0x40000000))def=false;
+if(def||len<104)continue;if(t==35){skipped++;continue}
+const f=q=>d.getFloat64(s+q,true),u32=q=>d.getUint32(s+q,true),z=!!(u32(40)&2048),n=z?24:16,pt=q=>[(f(q)-ox)*k,(f(q+8)-oy)*k],rot=q=>z?2*Math.atan2(f(q+24),f(q)):f(q);
+try{if(t==3)out.push({p:[pt(104),pt(104+n)]});
+if(t==4||t==6||t==11){const c=u32(104);if(112+c*n<=len)out.push({p:Array.from({length:c},(_,i)=>pt(112+i*n))})}
+if(t==15||t==16){const arc=t==16,A=f(arc?120:104)*k,B=f(arc?128:112)*k,r=rot(arc?136:120),c=pt(arc?(z?168:144):(z?152:128)),st=arc?f(104):0,sw=arc?f(112):2*Math.PI;
+out.push({p:Array.from({length:49},(_,i)=>{const g=st+sw*i/48,x=A*Math.cos(g),y=B*Math.sin(g);return[c[0]+x*Math.cos(r)-y*Math.sin(r),c[1]+x*Math.sin(r)+y*Math.cos(r)]})})}
+if(t==17){const m=d.getUint16(s+110,true),q=s+(z?202:170),a=b.subarray(q,q+m),w=f(112),h=f(120);
+const tx=a[0]==255&&a[1]==253?new TextDecoder('utf-16le').decode(a.subarray(2)):new TextDecoder('latin1').decode(a[0]==255&&a[1]==254?a.subarray(4):a);
+out.push({p:[pt(z?176:152)],t:tx.replace(/\0/g,''),h:h*.006*k,w:w/h||1,r:rot(144)})}}catch(x){}}}
+if(out.length>best.length)best=out}
+best.skipped=skipped;best.info='V8: '+F.size+' luồng, '+models.size+' model, '+np+' trang, '+unz.bad+' đoạn lỗi';return best}
+async function dwg(buf){const u='https://cdn.jsdelivr.net/npm/@mlightcad/libredwg-web@0.7.9',m=await import(u+'/dist/libredwg-web.js'),L=await m.LibreDwg.create(u+'/wasm'),ptr=L.dwg_read_data(buf,0),db=L.convert(ptr);L.dwg_free(ptr);
+const blocks=new Map((db.tables?.BLOCK_RECORD?.entries||[]).map(b=>[b.name,b])),out=[];
+const add=(list,T,depth)=>{for(const e of list||[]){const P=q=>T([q.x,q.y]),arc=(c,r,a,b)=>out.push({p:Array.from({length:49},(_,i)=>{const g=a+(b-a)*i/48;return T([c.x+r*Math.cos(g),c.y+r*Math.sin(g)])})});
+if(e.type=='LINE')out.push({p:[P(e.startPoint),P(e.endPoint)]});
+else if(e.vertices){const p=e.vertices.map(P);if(e.flag&(e.type=='LWPOLYLINE'?512:1))p.push(p[0]);out.push({p})}
+else if(e.type=='CIRCLE')arc(e.center,e.radius,0,2*Math.PI);
+else if(e.type=='ARC')arc(e.center,e.radius,e.startAngle,e.endAngle<e.startAngle?e.endAngle+2*Math.PI:e.endAngle);
+else if(e.type=='TEXT'||e.type=='MTEXT'){const q=e.startPoint||e.insertionPoint;if(q)out.push({p:[P(q)],t:String(e.text||'').replace(/\\P/g,' ').replace(/\\[A-Za-z][^;\\]*;|[{}]/g,''),h:e.textHeight||e.height||1,r:e.rotation||0})}
+else if(e.type=='INSERT'&&depth<4){const B=blocks.get(e.name),o=e.insertionPoint,a=e.rotation||0,x0=B?.basePoint?.x||0,y0=B?.basePoint?.y||0;
+if(B&&o)add(B.entities,q=>{const x=(q[0]-x0)*(e.xScale??1),y=(q[1]-y0)*(e.yScale??1);return T([o.x+x*Math.cos(a)-y*Math.sin(a),o.y+x*Math.sin(a)+y*Math.cos(a)])},depth+1)}}};
+add(db.entities,q=>q,0);return out}
 function dgn(buf){const d=new DataView(buf),out=[];let def=false,o=0,sc=1,ox=0,oy=0,z=false;
 const i32=p=>(d.getUint16(p,true)<<16)|d.getUint16(p+2,true);
 const vax=p=>{const w=[0,2,4,6].map(k=>d.getUint16(p+k,true)),x=(w[0]>>7)&255;return x?(w[0]&32768?-1:1)*((128+(w[0]&127))/256+w[1]/2**24+w[2]/2**40+w[3]/2**56)*2**(x-128):0};
@@ -72,6 +138,7 @@ const W=(x,y)=>[(x-C.clientWidth/2)/v.s+v.x,v.y-(y-C.clientHeight/2)/v.s];
 function draw(){const r=Math.min(devicePixelRatio||1,2),w=Math.round(C.clientWidth*r),h=Math.round(C.clientHeight*r);if(C.width!=w||C.height!=h){C.width=w;C.height=h}X.setTransform(r,0,0,r,0,0);X.clearRect(0,0,w,h);
 const path=(a,c)=>{X.strokeStyle=c;X.beginPath();a.forEach((p,i)=>X[i?'lineTo':'moveTo'](...S(p)));X.stroke()};
 const B=sync();for(const e of ents){if(e.t!=null){const k=(e.h||1)*v.s/72;if(k>.01){X.save();X.translate(...S(e.p[0]));X.rotate(-(e.r||0));X.scale(k*(e.w||1),k);X.fillStyle=B=='roadmap'?'#14222e':'#fff';X.font='100px system-ui';X.fillText(uni(e.t),0,0);X.restore()}}else path(e.p,e.u?(B=='roadmap'?'#b84a0e':'#f2c14e'):B=='roadmap'?'#8a1c5a':B?'#ffe45c':'#9fd3ff')}
+if(hit&&ents.includes(hit)){X.strokeStyle='#ff3b30';X.lineWidth=3;X.beginPath();X.arc(...S(hit.p[0]),22,0,7);X.stroke();X.lineWidth=1}
 if(pts.length){path(pts,'#ff8a4c');X.fillStyle='#ff8a4c';for(const p of pts){X.beginPath();X.arc(...S(p),5,0,7);X.fill()}}}
 function fit(){const L=ents.map(e=>{const x=e.p.map(p=>p[0]),y=e.p.map(p=>p[1]);return[Math.min(...x),Math.min(...y),Math.max(...x),Math.max(...y)]}).filter(q=>q.every(isFinite));if(!L.length)return draw();
 const mid=(q,i)=>(q[i]+q[i+2])/2,med=i=>L.map(q=>mid(q,i)).sort((m,n)=>m-n)[L.length>>1],mx=med(0),my=med(1),far=q=>Math.max(Math.abs(mid(q,0)-mx),Math.abs(mid(q,1)-my));
@@ -79,10 +146,13 @@ const lim=Math.max(L.map(far).sort((m,n)=>m-n)[Math.floor(L.length*.75)]*8,500);
 const box=A=>A.reduce((u,q)=>[Math.min(u[0],q[0]),Math.min(u[1],q[1]),Math.max(u[2],q[2]),Math.max(u[3],q[3])],[1/0,1/0,-1/0,-1/0]),span=q=>Math.max(q[2]-q[0],q[3]-q[1]);
 const all=box(L),core=box(L.filter(q=>far(q)<=lim)),[a,b,c,d]=span(all)>20*span(core)?core:all;
 v={x:(a+c)/2,y:(b+d)/2,s:.9*Math.min(C.clientWidth/(c-a||1),C.clientHeight/(d-b||1))||1};draw()}
-function load(a,n){ents=a;name=n;pts=[];$('go').replaceChildren();if(!a.length)return say('Không đọc được đối tượng nào trong tệp này.'),draw();fit();say(a.length+' đối tượng. Chọn chức năng bên dưới.')}
+function load(a,n){$('panel').hidden=true;$('q').value='';ents=a;name=n;pts=[];$('go').replaceChildren();if(!a.length)return say('Không đọc được đối tượng nào trong tệp này.'),draw();fit();say(a.length+' đối tượng. Chọn chức năng bên dưới.')}
 $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value='';try{const b=await f.arrayBuffer(),n=f.name.replace(/\.\w+$/,'');
 if(/\.dxf$/i.test(f.name)){let t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(b)}catch(u){t=new TextDecoder('latin1').decode(b)}$('font').value='raw';return load(dxf(t),n)}
-if(new Uint8Array(b)[0]==0xD0)return ents=[],pts=[],draw(),X.fillStyle='#fff',X.font='16px system-ui',X.fillText('Tệp DGN V8: chưa đọc được',16,32),say('Đây là DGN V8, bản thử chưa đọc được. Hãy lưu sang DGN V7 hoặc DXF rồi mở lại.');$('font').value='tcvn';load(dgn(b),n)}catch(x){say('Tệp bị lỗi hoặc không đúng định dạng DGN V7 / DXF.')}};
+const head=String.fromCharCode(...new Uint8Array(b,0,Math.min(4,b.byteLength)));
+if(head.startsWith('AC10')){say('Đang đọc DWG, lần đầu cần tải thư viện…');$('font').value='raw';return load(await dwg(b),n)}
+if(head.charCodeAt(0)==0xD0){say('Đang đọc DGN V8…');const a=await dgn8(b);$('font').value=a.some(e=>e.t&&/[\u0100-\uffff]/.test(e.t))?'raw':'tcvn';load(a,n);if(!a.length||unz.bad)say(a.length+' đối tượng. '+a.info);else if(a.skipped)say(a.length+' đối tượng. Chưa hiển thị '+a.skipped+' ký hiệu (shared cell).');return}
+$('font').value='tcvn';load(dgn(b),n)}catch(x){say('Không đọc được tệp: '+(x.message||x))}};
 $('demo').onclick=()=>{const E=468300,N=2137400,L=a=>({p:a.map(p=>[E+p[0],N+p[1]])});$('font').value='raw';load([L([[0,0],[40,5],[38,35],[-2,30],[0,0]]),L([[40,5],[75,8],[73,38],[38,35]]),{p:[[E+12,N+18]],t:'Thửa 12',h:3}],'mau')};
 function tap(x,y){if(mode=='pan'||!ents.length)return;let p=W(x,y),best=18;for(const q of[...ents.flatMap(e=>e.p),...pts]){const s=S(q),d=Math.hypot(s[0]-x,s[1]-y);if(d<best){best=d;p=q}}
 if(mode=='pt'){pts=[p];const[la,lo]=wgs(p[0],p[1]),g=la.toFixed(7)+','+lo.toFixed(7);say(`X (Bắc): ${p[1].toFixed(3)}   Y (Đông): ${p[0].toFixed(3)}\nWGS-84: ${g}`);const a=document.createElement('a');a.className='b';a.target='_blank';a.rel='noopener';a.href='https://www.google.com/maps/dir/?api=1&destination='+g;a.textContent='Chỉ đường Google Maps';if($('cm').value!='x')$('go').replaceChildren(a)}
@@ -129,6 +199,14 @@ k.onerror=()=>{k.remove();say('Không tải được Google Maps. Kiểm tra m�
 function askKey(){const i=document.createElement('input'),b=document.createElement('button');i.className='f';i.placeholder='Dán khóa API';i.value=KEY;i.setAttribute('aria-label','Khóa Google Maps API');b.textContent='Lưu khóa';
 b.onclick=()=>{KEY=i.value.trim();store('gmkey',KEY);$('go').replaceChildren();if($('gms'))return location.reload();if(!$('base').value)$('base').value='hybrid';loadMap()};$('go').replaceChildren(i,b);say('Dán khóa Google Maps API rồi bấm “Lưu khóa”. Khóa chỉ lưu trên máy này.')}
 $('key').onclick=askKey;$('base').onchange=()=>{if($('base').value)loadMap();draw()};$('cm').addEventListener('change',draw);
+let hit=null;
+const plain=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/gi,'d').toLowerCase().trim();
+function search(){const q=plain($('q').value),found=q?ents.filter(e=>e.t!=null&&plain(uni(e.t)).includes(q)):[];
+$('qn').textContent=!ents.length?'Hãy mở bản vẽ trước.':q?found.length+' kết quả'+(found.length>200?' (hiện 200 kết quả đầu)':''):'';
+$('res').replaceChildren(...found.slice(0,200).map(e=>{const b=document.createElement('button');b.textContent=uni(e.t);b.onclick=()=>go(e);return b}))}
+function go(e){hit=e;$('panel').hidden=true;$('q').blur();v={x:e.p[0][0],y:e.p[0][1],s:Math.min(500,18/(e.h||1))};draw();say('Đang xem: '+uni(e.t))}
+$('find').onclick=()=>{$('panel').hidden=!$('panel').hidden;if(!$('panel').hidden){search();$('q').focus()}};
+$('qx').onclick=()=>{$('panel').hidden=true;hit=null;draw()};$('q').oninput=search;
 $('fit').onclick=()=>ents.length?fit():say('Hãy mở tệp trước.');
 const zoom=k=>{v.s*=k;draw()};$('zin').onclick=()=>zoom(1.5);$('zout').onclick=()=>zoom(1/1.5);$('font').onchange=draw;
 new ResizeObserver(draw).observe($('wrap'));
