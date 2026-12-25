@@ -24,7 +24,7 @@ button,.f,a.b,select{transition:transform .1s}.bar .hit,.bar button:active{trans
 <div class="bar"><label class="f">Mở tệp<input id="file" type="file" hidden></label><button id="demo">Mẫu</button><button id="exp">Xuất DXF</button>
 <select id="cm" aria-label="Kinh tuyến trục"></select></div>
 <div class="bar"><select id="font" aria-label="Bảng mã chữ"><option value="tcvn">Chữ TCVN3</option><option value="raw">Chữ Unicode/gốc</option></select>
-<select id="base" aria-label="Nền bản đồ"><option value="">Nền: tắt</option><option value="roadmap">Đường phố</option><option value="hybrid">Vệ tinh</option></select><button id="key">Khóa</button><button id="find">Tìm</button></div>
+<select id="base" aria-label="Nền bản đồ"><option value="">Nền: tắt</option><option value="osm">Đường (miễn phí)</option><option value="esri" selected>Ảnh vệ tinh (Esri)</option><option value="roadmap">Google đường</option><option value="hybrid">Google vệ tinh</option></select><button id="key">Khóa</button><button id="find">Tìm</button></div>
 <div id="wrap"><div id="map"></div><canvas id="c"></canvas><div id="panel" hidden><div><input id="q" type="search" placeholder="Nhập chữ cần tìm" aria-label="Tìm chữ"><button id="qx" aria-label="Đóng">✕</button></div><small id="qn"></small><div id="res"></div></div><div id="zoom"><button id="zin" aria-label="Phóng to">＋</button><button id="zout" aria-label="Thu nhỏ">－</button><button id="fit" aria-label="Zoom tới bản vẽ">⛶</button></div></div>
 <div id="info" role="status">Bấm “Mở tệp” (DGN, DWG, DXF) hoặc “Mẫu” để thử.</div>
 <div class="bar" id="go"></div>
@@ -188,7 +188,16 @@ return new Blob([new Uint8Array(h),N,D,new Uint8Array(cd),new Uint8Array(end)])}
 let gm=null,ask=false;
 const store=(k,x)=>{try{if(x!==undefined)localStorage.setItem(k,x);return localStorage.getItem(k)||''}catch(e){return''}};
 let KEY=store('gmkey');
-function sync(){const t=$('base').value,ok=t&&gm&&ents.length;$('map').style.visibility=ok?'visible':'hidden';C.style.background=ok?'transparent':'';if(!ok)return'';
+const tiles=new Map();
+function drawTiles(t){const[la,lo]=wgs(v.x,v.y),m=156543.03392*Math.cos(la*Math.PI/180),z=Math.log2(m*v.s),zi=Math.max(0,Math.min(t=='osm'?19:18,Math.round(z))),k=2**(z-zi),N=2**zi,R=la*Math.PI/180;
+const cx=(lo+180)/360*N*256,cy=(1-Math.asinh(Math.tan(R))/Math.PI)/2*N*256,W2=C.clientWidth/2,H2=C.clientHeight/2;
+for(let x=Math.floor((cx-W2/k)/256);x<=(cx+W2/k)/256;x++)for(let y=Math.floor((cy-H2/k)/256);y<=(cy+H2/k)/256;y++){if(x<0||y<0||x>=N||y>=N)continue;
+const u=t=='osm'?`https://tile.openstreetmap.org/${zi}/${x}/${y}.png`:`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zi}/${y}/${x}`;
+let i=tiles.get(u);if(!i){i=new Image();i.onload=paint;i.onerror=()=>setTimeout(()=>tiles.delete(u),5000);i.src=u;tiles.set(u,i);if(tiles.size>300)tiles.delete(tiles.keys().next().value)}
+if(i.complete&&i.naturalWidth)X.drawImage(i,W2+(x*256-cx)*k,H2+(y*256-cy)*k,256*k+.5,256*k+.5)}
+const a=t=='osm'?'© OpenStreetMap':'Nguồn ảnh: Esri, Maxar, Earthstar Geographics';X.font='11px system-ui';X.fillStyle='rgba(255,255,255,.85)';X.fillRect(0,H2*2-16,X.measureText(a).width+8,16);X.fillStyle='#14222e';X.fillText(a,4,H2*2-4)}
+function sync(){let t=$('base').value;if(t=='osm'||t=='esri'){$('map').style.visibility='hidden';C.style.background='';if(!ents.length||v.y<8e5||v.y>27e5||v.x<1e5||v.x>9e5)return'';drawTiles(t);return t=='osm'?'roadmap':'hybrid'}
+const ok=t&&gm&&ents.length;$('map').style.visibility=ok?'visible':'hidden';C.style.background=ok?'transparent':'';if(!ok)return'';
 if(v.y<8e5||v.y>27e5||v.x<1e5||v.x>9e5){$('map').style.visibility='hidden';C.style.background='';say('Bản vẽ không nằm trong tọa độ VN-2000 nên không đặt được nền.');return''}
 const[la,lo]=wgs(v.x,v.y),m=156543.03392*Math.cos(la*Math.PI/180);v.s=Math.min(v.s,2**21/m);
 gm.setMapTypeId(t);gm.moveCamera({center:{lat:la,lng:lo},zoom:Math.log2(m*v.s)});return t}
@@ -197,8 +206,8 @@ window.gm_authFailure=()=>say('Google từ chối khóa. Kiểm tra lại khóa,
 function loadMap(){if(gm)return draw();if(!KEY)return askKey();if($('gms'))return;const k=document.createElement('script');k.id='gms';k.src='https://maps.googleapis.com/maps/api/js?loading=async&callback=gmReady&key='+encodeURIComponent(KEY);
 k.onerror=()=>{k.remove();say('Không tải được Google Maps. Kiểm tra mạng (nền bản đồ chỉ chạy trên trang web của bạn).')};document.head.append(k)}
 function askKey(){const i=document.createElement('input'),b=document.createElement('button');i.className='f';i.placeholder='Dán khóa API';i.value=KEY;i.setAttribute('aria-label','Khóa Google Maps API');b.textContent='Lưu khóa';
-b.onclick=()=>{KEY=i.value.trim();store('gmkey',KEY);$('go').replaceChildren();if($('gms'))return location.reload();if(!$('base').value)$('base').value='hybrid';loadMap()};$('go').replaceChildren(i,b);say('Dán khóa Google Maps API rồi bấm “Lưu khóa”. Khóa chỉ lưu trên máy này.')}
-$('key').onclick=askKey;$('base').onchange=()=>{if($('base').value)loadMap();draw()};$('cm').addEventListener('change',draw);
+b.onclick=()=>{KEY=i.value.trim();store('gmkey',KEY);$('go').replaceChildren();if($('gms'))return location.reload();if(!['roadmap','hybrid'].includes($('base').value))$('base').value='hybrid';loadMap()};$('go').replaceChildren(i,b);say('Dán khóa Google Maps API rồi bấm “Lưu khóa”. Khóa chỉ lưu trên máy này.')}
+$('key').onclick=askKey;$('base').onchange=()=>{if(['roadmap','hybrid'].includes($('base').value))loadMap();draw()};$('cm').addEventListener('change',draw);
 let hit=null;
 const plain=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/gi,'d').toLowerCase().trim();
 function search(){const q=plain($('q').value),found=q?ents.filter(e=>e.t!=null&&plain(uni(e.t)).includes(q)):[];
