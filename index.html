@@ -9,7 +9,7 @@ html,body{height:100%;margin:0}body{overflow:auto;display:flex;flex-direction:co
 .bar{display:flex;gap:6px;padding:6px;flex-wrap:wrap;align-items:center}
 button,select,.f,a.b{min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit;padding:0 12px;display:inline-flex;align-items:center}
 button[aria-pressed=true],a.b{background:var(--ac);color:var(--bg);border-color:var(--ac)}
-#wrap{flex:1 1 0;min-height:200px;position:relative;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%;background:#14222e;touch-action:none}
+#wrap{flex:1 1 0;min-height:200px;position:relative;overflow:hidden}canvas{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;position:absolute;inset:0;width:100%;height:100%;background:#14222e;touch-action:none}
 button,.f,a.b,select{transition:transform .1s}.bar .hit,.bar button:active{transform:scale(.92);background:#f2a63b;color:#14222e;border-color:#f2a63b}
 #info{padding:8px 10px;min-height:42px;white-space:pre-line}
 </style></head><body>
@@ -64,7 +64,7 @@ const flush=()=>{if(!e)return;const x=e.x;if(e.k=='LINE'&&x.length)out.push({p:[
 for(let i=0;i+1<l.length;i+=2){const c=+l[i],s=l[i+1].trim();if(c==2&&s=='ENTITIES'){on=true;continue}if(!on)continue;if(c==0){flush();if(s=='ENDSEC')break;e={k:s,x:[]};continue}if(!e)continue;if(c==10)e.x.push([+s,0]);if(c==20&&e.x.length)e.x.at(-1)[1]=+s;if(c==11)e.x2=+s;if(c==21)e.y2=+s;if(c==1)e.t=s.replace(/\\U\+([0-9A-F]{4})/gi,(m,h)=>String.fromCharCode(parseInt(h,16)));if(c==40)e.h=+s;if(c==50)e.a=+s;if(c==41)e.wf=+s;if(c==70)e.f=+s}return out}
 const S=p=>[(p[0]-v.x)*v.s+C.clientWidth/2,C.clientHeight/2-(p[1]-v.y)*v.s];
 const W=(x,y)=>[(x-C.clientWidth/2)/v.s+v.x,v.y-(y-C.clientHeight/2)/v.s];
-function draw(){const r=devicePixelRatio||1;C.width=C.clientWidth*r;C.height=C.clientHeight*r;X.scale(r,r);
+function draw(){const r=Math.min(devicePixelRatio||1,2),w=Math.round(C.clientWidth*r),h=Math.round(C.clientHeight*r);if(C.width!=w||C.height!=h){C.width=w;C.height=h}X.setTransform(r,0,0,r,0,0);X.clearRect(0,0,w,h);
 const path=(a,c)=>{X.strokeStyle=c;X.beginPath();a.forEach((p,i)=>X[i?'lineTo':'moveTo'](...S(p)));X.stroke()};
 for(const e of ents){if(e.t!=null){const k=(e.h||1)*v.s/72;if(k>.01){X.save();X.translate(...S(e.p[0]));X.rotate(-(e.r||0));X.scale(k*(e.w||1),k);X.fillStyle='#fff';X.font='100px system-ui';X.fillText(uni(e.t),0,0);X.restore()}}else path(e.p,e.u?'#f2c14e':'#9fd3ff')}
 if(pts.length){path(pts,'#ff8a4c');X.fillStyle='#ff8a4c';for(const p of pts){X.beginPath();X.arc(...S(p),5,0,7);X.fill()}}}
@@ -82,12 +82,21 @@ $('demo').onclick=()=>{const E=468300,N=2137400,L=a=>({p:a.map(p=>[E+p[0],N+p[1]
 function tap(x,y){if(mode=='pan'||!ents.length)return;let p=W(x,y),best=18;for(const q of[...ents.flatMap(e=>e.p),...pts]){const s=S(q),d=Math.hypot(s[0]-x,s[1]-y);if(d<best){best=d;p=q}}
 if(mode=='pt'){pts=[p];const[la,lo]=wgs(p[0],p[1]),g=la.toFixed(7)+','+lo.toFixed(7);say(`X (Bắc): ${p[1].toFixed(3)}   Y (Đông): ${p[0].toFixed(3)}\nWGS-84: ${g}`);const a=document.createElement('a');a.className='b';a.target='_blank';a.rel='noopener';a.href='https://www.google.com/maps/dir/?api=1&destination='+g;a.textContent='Chỉ đường Google Maps';if($('cm').value!='x')$('go').replaceChildren(a)}
 else{pts.push(p);let len=0,ar=0;pts.forEach((q,i)=>{const n=pts[(i+1)%pts.length];if(i<pts.length-1)len+=Math.hypot(n[0]-q[0],n[1]-q[1]);ar+=(q[0]-pts[0][0])*(n[1]-pts[0][1])-(n[0]-pts[0][0])*(q[1]-pts[0][1])});say(mode=='me'?`Chiều dài: ${len.toFixed(2)} m`+(pts.length>2?`\nDiện tích (khép kín): ${Math.abs(ar/2).toFixed(2)} m²`:''):`Đang vẽ: ${pts.length} điểm. Bấm “Xong” để lưu nét.`)}draw()}
-const F=new Map();let moved=0;
-C.onpointerdown=e=>{C.setPointerCapture(e.pointerId);if(!F.size)moved=0;F.set(e.pointerId,[e.offsetX,e.offsetY])};
-C.onpointermove=e=>{const o=F.get(e.pointerId);if(!o)return;const n=[e.offsetX,e.offsetY],other=[...F].find(a=>a[0]!=e.pointerId);
-if(other){const q=other[1],k=Math.hypot(n[0]-q[0],n[1]-q[1])/(Math.hypot(o[0]-q[0],o[1]-q[1])||1),m=[(n[0]+q[0])/2,(n[1]+q[1])/2],w=W(...m);v.s*=k||1;const w2=W(...m);v.x+=w[0]-w2[0];v.y+=w[1]-w2[1];moved=99}
-else{v.x-=(n[0]-o[0])/v.s;v.y+=(n[1]-o[1])/v.s;moved+=Math.abs(n[0]-o[0])+Math.abs(n[1]-o[1])}F.set(e.pointerId,n);draw()};
-C.onpointerup=e=>{F.delete(e.pointerId);if(moved<8)tap(e.offsetX,e.offsetY)};C.onpointercancel=e=>F.delete(e.pointerId);
+const at=t=>{const r=C.getBoundingClientRect();return[t.clientX-r.left,t.clientY-r.top]};
+let T=[],moved=0,R=0,P0=null,drag=false;
+const paint=()=>{R||(R=requestAnimationFrame(()=>{R=0;draw()}))};
+function move(o,n){const mid=a=>a.length>1?[(a[0][0]+a[1][0])/2,(a[0][1]+a[1][1])/2]:a[0],len=a=>a.length>1?Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]):0;
+const w=W(...mid(o));if(len(o)&&len(n))v.s*=len(n)/len(o);const u=W(...mid(n));v.x+=w[0]-u[0];v.y+=w[1]-u[1];moved+=Math.hypot(mid(n)[0]-mid(o)[0],mid(n)[1]-mid(o)[1]);paint()}
+const all=e=>[...e.touches].map(at),opt={passive:false};
+C.addEventListener('touchstart',e=>{e.preventDefault();T=all(e);drag=T.length>1;P0=T[0]},opt);
+C.addEventListener('touchmove',e=>{e.preventDefault();const n=all(e);if(!n.length)return;if(!drag){if(Math.hypot(n[0][0]-P0[0],n[0][1]-P0[1])<=16)return;drag=true}if(n.length==T.length)move(T,n);T=n},opt);
+C.addEventListener('touchend',e=>{e.preventDefault();if(!e.touches.length&&!drag&&P0)tap(...P0);T=all(e)},opt);
+C.addEventListener('touchcancel',()=>{T=[];drag=true});
+document.addEventListener('gesturestart',e=>e.preventDefault(),opt);
+let M=null;
+C.onpointerdown=e=>{if(e.pointerType!='mouse')return;C.setPointerCapture(e.pointerId);moved=0;M=at(e)};
+C.onpointermove=e=>{if(!M||e.pointerType!='mouse')return;const n=at(e);move([M],[n]);M=n};
+C.onpointerup=e=>{if(!M||e.pointerType!='mouse')return;M=null;if(moved<8)tap(...at(e))};
 C.onwheel=e=>{e.preventDefault();v.s*=e.deltaY<0?1.2:1/1.2;draw()};
 $('modes').onclick=e=>{const m=e.target.dataset.m;if(!m)return;mode=m;pts=[];for(const b of $('modes').querySelectorAll('[data-m]'))b.setAttribute('aria-pressed',b.dataset.m==m);if($('cm').value!='x')$('go').replaceChildren();say({pan:'Kéo để di chuyển, chụm hai ngón để thu phóng.',pt:'Chạm vào một điểm để lấy tọa độ.',me:'Chạm lần lượt các điểm cần đo.',dr:'Chạm để vẽ đường.'}[m]);draw()};
 $('undo').onclick=()=>{pts.length?pts.pop():ents.at(-1)?.u&&ents.pop();draw()};
